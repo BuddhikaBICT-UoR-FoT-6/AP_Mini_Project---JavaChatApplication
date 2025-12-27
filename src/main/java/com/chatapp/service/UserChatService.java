@@ -117,6 +117,15 @@ public class UserChatService {
     }
 
     /**
+     * Get all chats (subscribed and unsubscribed).
+     *
+     * The user UI lists available chats and lets the user subscribe/unsubscribe.
+     */
+    public List<Chat> getAllChats() {
+        return chatDAO.findAll();
+    }
+
+    /**
      * Append message to chat transcript
      */
     public void appendMessageToChatTranscript(Chat chat, User user, String message) throws IOException {

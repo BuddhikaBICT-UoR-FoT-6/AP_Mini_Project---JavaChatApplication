@@ -45,16 +45,70 @@ public class UserRemoteImpl extends UnicastRemoteObject implements UserRemoteInt
         this.connectedUsers = new ConcurrentHashMap<>();
     }
 
+    private ChatDAO getChatDAO() {
+        return (chatFileDAO != null) ? chatFileDAO : new ChatDAO();
+    }
+
     @Override
     public void uploadFile(long userId, long chatId, String fileName, byte[] fileData) throws RemoteException {
-        // TODO: Implement file upload functionality when ChatFile entity is available
-        throw new RemoteException("File upload not yet implemented");
+        if (fileName == null || fileName.trim().isEmpty()) {
+            throw new RemoteException("Invalid file name");
+        }
+        if (fileData == null || fileData.length == 0) {
+            throw new RemoteException("File data is empty");
+        }
+
+        Optional<User> optionalUser = userProfileService.getUserById(userId);
+        if (optionalUser.isEmpty()) {
+            throw new RemoteException("Invalid user ID");
+        }
+        User user = optionalUser.get();
+
+        Optional<Chat> optionalChat = userChatService.getChatById(chatId);
+        if (optionalChat.isEmpty()) {
+            throw new RemoteException("Invalid chat ID");
+        }
+        Chat chat = optionalChat.get();
+
+        // Ensure the user is subscribed (UI doesn't enforce this strictly for uploads)
+        if (!userChatService.isUserSubscribedToChat(user, chat)) {
+            userChatService.subscribeUserToChat(user, chat);
+        }
+
+        chat.setFileName(fileName);
+        chat.setFileData(fileData);
+
+        getChatDAO().save(chat);
     }
 
     @Override
     public byte[] downloadFile(long userId, long chatId, String fileName) throws RemoteException, FileNotFoundException {
-        // TODO: Implement file download functionality when ChatFile entity is available
-        throw new RemoteException("File download not yet implemented");
+        if (fileName == null || fileName.trim().isEmpty()) {
+            throw new RemoteException("Invalid file name");
+        }
+
+        Optional<User> optionalUser = userProfileService.getUserById(userId);
+        if (optionalUser.isEmpty()) {
+            throw new RemoteException("Invalid user ID");
+        }
+        User user = optionalUser.get();
+
+        Optional<Chat> optionalChat = userChatService.getChatById(chatId);
+        if (optionalChat.isEmpty()) {
+            throw new RemoteException("Invalid chat ID");
+        }
+        Chat chat = optionalChat.get();
+
+        if (!userChatService.isUserSubscribedToChat(user, chat)) {
+            throw new RemoteException("You are not subscribed to this chat");
+        }
+
+        Chat fileChat = getChatDAO().findByChatAndFileName(chatId, fileName);
+        if (fileChat == null || fileChat.getFileData() == null || fileChat.getFileData().length == 0) {
+            return null;
+        }
+
+        return fileChat.getFileData();
     }
 
     @Override
@@ -194,7 +248,9 @@ public class UserRemoteImpl extends UnicastRemoteObject implements UserRemoteInt
 
         if (optionalUser.isPresent()) {
             User user = optionalUser.get();
-            List<Chat> chats = userChatService.getUserSubscribedChats(user);
+            // The user dashboard needs to show available chats so users can subscribe.
+            // Returning only subscribed chats makes the list appear empty for new users.
+            List<Chat> chats = userChatService.getAllChats();
             List<Map<String, Object>> chatDataList = new ArrayList<>();
 
             for (Chat chat : chats) {
@@ -203,6 +259,7 @@ public class UserRemoteImpl extends UnicastRemoteObject implements UserRemoteInt
                 chatData.put("name", chat.getName());
                 chatData.put("isActive", chat.isActive());
                 chatData.put("createdAt", chat.getCreatedAt().format(formatter));
+                chatData.put("isSubscribed", userChatService.isUserSubscribedToChat(user, chat));
 
                 if (chat.getStartedAt() != null) {
                     chatData.put("startedAt", chat.getStartedAt().format(formatter));
@@ -246,45 +303,53 @@ public class UserRemoteImpl extends UnicastRemoteObject implements UserRemoteInt
             User user = optionalUser.get();
             Chat activeChat = optionalActiveChat.get();
 
-            if (userChatService.isUserSubscribedToChat(user, activeChat)) {
-                try {
+            // Auto-subscribe user to the active chat to allow joining from the UI.
+            if (!userChatService.isUserSubscribedToChat(user, activeChat)) {
+                userChatService.subscribeUserToChat(user, activeChat);
+            }
 
-                    userChatService.recordUserJoinedChat(activeChat, user);   // Record user join in chat transcript
+            // Some DB seeds/old rows may have isActive=true but missing startedAt.
+            // Ensure startedAt exists before transcript operations and UI formatting.
+            if (activeChat.getStartedAt() == null) {
+                activeChat.setStartedAt(LocalDateTime.now());
+                activeChat.setActive(true);
+                getChatDAO().save(activeChat);
+            }
 
-                    // Prepare response data
-                    Map<String, Object> chatData = new HashMap<>();
-                    chatData.put("chatId", activeChat.getId());
-                    chatData.put("chatName", activeChat.getName());
-                    chatData.put("startTime", activeChat.getStartedAt().format(formatter));
+            try {
+                userChatService.recordUserJoinedChat(activeChat, user);   // Record user join in chat transcript
 
-                    // Notify other participants about the user joining
-                    Map<String, Object> userData = new HashMap<>();
-                    userData.put("userId", user.getId());
-                    userData.put("nickName", user.getNickName());
-                    userData.put("timestamp", LocalDateTime.now().format(formatter));
-                    userData.put("hasProfilePicture", user.getProfilePicture() != null && user.getProfilePicture().length > 0);
+                // Prepare response data
+                Map<String, Object> chatData = new HashMap<>();
+                chatData.put("chatId", activeChat.getId());
+                chatData.put("chatName", activeChat.getName());
+                chatData.put("startTime", activeChat.getStartedAt().format(formatter));
 
-                    for (ChatSubscription subscription : userChatService.getChatSubscribers(activeChat)) {
-                        User subscriber = subscription.getUser();
-                        if (!subscriber.getId().equals(user.getId())) {
-                            UserClientCallback callback = connectedUsers.get(subscriber.getId());
+                // Notify other participants about the user joining
+                Map<String, Object> userData = new HashMap<>();
+                userData.put("userId", user.getId());
+                userData.put("nickName", user.getNickName());
+                userData.put("timestamp", LocalDateTime.now().format(formatter));
+                userData.put("hasProfilePicture", user.getProfilePicture() != null && user.getProfilePicture().length > 0);
 
-                            if (callback != null) {
-                                try {
-                                    callback.userJoined(userData);
-                                } catch (RemoteException e) {
-                                    connectedUsers.remove(subscriber.getId());
-                                }
+                for (ChatSubscription subscription : userChatService.getChatSubscribers(activeChat)) {
+                    User subscriber = subscription.getUser();
+                    if (!subscriber.getId().equals(user.getId())) {
+                        UserClientCallback callback = connectedUsers.get(subscriber.getId());
+
+                        if (callback != null) {
+                            try {
+                                callback.userJoined(userData);
+                            } catch (RemoteException e) {
+                                connectedUsers.remove(subscriber.getId());
                             }
                         }
                     }
-
-                    return chatData;
-                } catch (IOException e) {
-                    throw new RemoteException("Failed to join chat: " + e.getMessage());
                 }
-            } else {
-                throw new RemoteException("You are not subscribed to the active chat");
+
+                return chatData;
+            } catch (IOException e) {
+                throw new RemoteException("Failed to join chat: " + e.getMessage());
             }
         } else {
             throw new RemoteException("Invalid user ID or no active chat");

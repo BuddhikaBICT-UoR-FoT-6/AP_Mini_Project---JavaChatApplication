@@ -1,0 +1,11 @@
+import java.rmi.registry.*;
+import com.chatapp.rmi.*;
+var reg = LocateRegistry.getRegistry("localhost", 1099);
+var user = (UserRemoteInterface) reg.lookup("UserService");
+var m = user.login("admin", "admin123");
+System.out.println(m);
+long uid = ((Number)m.get("id")).longValue();
+var chats = user.getUserChats(uid);
+System.out.println("chats size=" + chats.size());
+for (var c : chats) { System.out.println(c); }
+/exit
