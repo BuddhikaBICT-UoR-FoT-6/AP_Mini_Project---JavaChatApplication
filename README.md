@@ -1,54 +1,54 @@
 # Chat Application
 
-## 📌 Overview
-This is a **Chat Application** developed as a mini-project for the **Advanced Programming (AP)** course (Level 3, Semester 1). The project demonstrates the implementation of a client-server architecture to facilitate real-time communication between multiple users.
+## Overview
+Java desktop chat app built with **Swing (UI)** + **Java RMI (client/server)** + **JPA/Hibernate** + **MySQL**.
 
-## ✨ Features
-- **Real-time Communication**: Instant messaging capabilities using socket programming.
-- **Multi-client Support**: Handles multiple concurrent user connections.
-- **User Identification**: Basic user registration or nickname selection.
-- **Broadcast Messaging**: Messages sent by one user are broadcast to all active participants.
-- **Session Management**: Tracks active users in the chat room.
+## Tech Stack
+- Language: Java
+- UI: Swing
+- RPC: Java RMI (registry on port 1099)
+- Persistence: JPA / Hibernate
+- Database: MySQL
+- Build tool: Maven
 
-## 🛠 Tech Stack
-*Note: Please update the specific technologies used.*
-- **Language**: [e.g., Java, Python, Node.js]
-- **Networking**: [e.g., Java Sockets, Socket.io, WebSockets]
-- **Database**: [e.g., MySQL, MongoDB, or In-memory]
-- **Build Tool**: [e.g., Maven, Gradle, npm]
+## Prerequisites
+- JDK 11+ (JDK 17/21 is also fine)
+- MySQL 8+
+- Maven 3.9+ (or use your own Maven install)
 
-## 🚀 Getting Started
+## Database configuration (no hard-coded credentials)
+This repo does **not** commit DB credentials in `persistence.xml`. Configure them via environment variables (recommended):
 
-### Prerequisites
-Ensure you have the following installed:
-- [Language Runtime, e.g., JDK 11+ or Node.js v14+]
-- [IDE of choice, e.g., IntelliJ IDEA, VS Code]
+- `CHATAPP_DB_URL` (example: `jdbc:mysql://127.0.0.1:3306/chatapp?createDatabaseIfNotExist=true`)
+- `CHATAPP_DB_USER` (example: `root`)
+- `CHATAPP_DB_PASSWORD` (example: `1234`)
 
-### Configuration
-1. **Clone the repository**:
-   ```bash
-   git clone <repository-url>
-   ```
-2. **Configure Environment** (if applicable):
-   - Copy `.env.example` to `.env` and fill in required values.
-
-### Installation
-Run the build/install command for your stack:
-```bash
-# Example:
-# npm install
-# mvn clean install
+Windows PowerShell example:
+```powershell
+$env:CHATAPP_DB_URL = "jdbc:mysql://127.0.0.1:3306/chatapp?createDatabaseIfNotExist=true"
+$env:CHATAPP_DB_USER = "root"
+$env:CHATAPP_DB_PASSWORD = "1234"
 ```
 
-### Running the Application
-1. **Start the Server**:
-   ```bash
-   # Command to run server
-   ```
-2. **Start the Client**:
-   ```bash
-   # Command to run client
-   ```
+## Build
+```bash
+mvn -DskipTests package
+```
 
-## 📜 License
-Please refer to `LICENSE-PLACEHOLDER.txt` for licensing information.
+## Run
+Start the server first (binds `UserService` + `AdminService` to the RMI registry):
+```bash
+java -cp "target/classes;<your-maven-deps-classpath>" com.chatapp.rmi.RMIServer
+```
+
+Then start the client (opens the login window):
+```bash
+java -cp "target/classes;<your-maven-deps-classpath>" com.chatapp.ChatApplication
+```
+
+## GitHub notes
+- Generated chat transcripts are not tracked (see `.gitignore` for `chat_logs/`).
+- Build outputs are not tracked (`target/`).
+
+## License
+See `LICENSE-PLACEHOLDER.txt`.

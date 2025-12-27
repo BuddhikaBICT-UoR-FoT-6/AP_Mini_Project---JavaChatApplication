@@ -9,6 +9,12 @@ npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
 
+# App-generated chat transcripts
+chat_logs/
+
+# Local build/tooling helpers (portable Maven, generated classpath, etc.)
+.tools/
+
 # Secrets / env
 .env
 .env.*
