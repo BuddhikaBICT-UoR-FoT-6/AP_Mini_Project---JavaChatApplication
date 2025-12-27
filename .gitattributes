@@ -1,0 +1,14 @@
+# Normalize text files
+* text=auto eol=lf
+
+# Common binary types
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.pdf binary
+*.ico binary
+*.jar binary
+*.war binary
+*.ear binary
+*.zip binary

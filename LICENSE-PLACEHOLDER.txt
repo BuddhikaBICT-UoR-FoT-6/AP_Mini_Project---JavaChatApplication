@@ -1,0 +1,4 @@
+No license has been selected yet.
+
+Before making this repository public, choose and add ONE license file (commonly: MIT, Apache-2.0, GPL-3.0).
+If this is a university submission, confirm any licensing requirements with your instructor.
